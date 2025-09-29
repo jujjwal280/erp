@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1070852515743",
+    "project_id": "fir-d40b9",
+    "storage_bucket": "fir-d40b9.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1070852515743:android:a73c69264508ea8dc9bfaa",
+        "android_client_info": {
+          "package_name": "com.example.erp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB2uZFl4sI3jNTZlwICCcB7AktEHQcrH8U"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

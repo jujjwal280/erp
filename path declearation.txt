@@ -1,0 +1,30 @@
+courses/{course}/branches/{branch}/sections/{section}/students/{userId}/attendance/
+                                                                            └── sem_6/
+                                                                            ├── total/
+                                                                            │     ├── overall_present_count: 120
+                                                                            │     ├── overall_absent_count: 10
+                                                                            │     ├── category_summary:
+                                                                            │     │     ├── present: 120
+                                                                            │     │     ├── absent: 10
+                                                                            │     │     ├── medical: 3
+                                                                            │     │     ├── late: 5
+                                                                            │     │     └── on_leave: 2
+                                                                            │     ├── subjects:
+                                                                            │     │     ├── MAT101:
+                                                                            │     │     │     ├── present: 25
+                                                                            │     │     │     ├── absent: 3
+                                                                            │     │     │     └── ...
+                                                                            │     │     └── ...
+                                                                            │     └── last_updated: <timestamp>
+                                                                            │
+                                                                            └── daily/
+                                                                                └── 2025-07-03/
+                                                                                        ├── 1: {
+                                                                                        │     subject_code: "MAT101",
+                                                                                        │     status: "Present",
+                                                                                        │     category: "Theory",
+                                                                                        │     time: "09:00 AM",
+                                                                                        │     markedBy: "facultyUid"
+                                                                                        │   }
+                                                                                        └── ...
+                                                                    
