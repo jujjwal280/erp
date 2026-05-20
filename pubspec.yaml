@@ -25,6 +25,7 @@ dependencies:
   flutter_local_notifications:
   http:
   provider:
+  flutter_riverpod: ^2.0.0
 #  tflite_flutter:
 #  tflite_flutter_helper:
 

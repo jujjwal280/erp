@@ -1,11 +1,10 @@
-import 'package:encrypt/encrypt.dart' as encrypt;
-import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:erp/auth/login.dart';
-import '../ui/splash.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
 import 'package:crypto/crypto.dart';
 import 'dart:convert';
+import '../core/app_colors.dart';
+import 'login.dart';
 
 class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key});
@@ -15,238 +14,168 @@ class SignupScreen extends StatefulWidget {
 }
 
 class _SignupScreenState extends State<SignupScreen> {
-  final TextEditingController emailController = TextEditingController();
-  final TextEditingController passwordController = TextEditingController();
-  final TextEditingController confirmPasswordController = TextEditingController();
-  final TextEditingController usernameController = TextEditingController();
-  final FirebaseAuth _auth = FirebaseAuth.instance;
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-
-  bool isLoading = false;
-  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
-  bool _isPasswordVisible = false;
-
-  // Encryption key
-  final encrypt.Key key = encrypt.Key.fromUtf8('my32lengthsupersecretnooneknows!');
-  final encrypt.IV iv = encrypt.IV.fromLength(16);
-
-  Future<void> signup() async {
-    final String email = emailController.text.trim();
-    final String password = passwordController.text.trim();
-    final String confirmPassword = confirmPasswordController.text.trim();
-    final String username = usernameController.text.trim();
-
-    if (email.isEmpty || password.isEmpty || confirmPassword.isEmpty || username.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please fill in all fields.')),
-      );
-      return;
-    }
-
-    if (!RegExp(r'^[^@]+@[^@]+\.[^@]+').hasMatch(email)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Invalid email format.')),
-      );
-      return;
-    }
-
-    if (password.length < 6) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Password must be at least 6 characters.')),
-      );
-      return;
-    }
-
-    if (password != confirmPassword) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Passwords do not match.')),
-      );
-      return;
-    }
-
-    setState(() {
-      isLoading = true;
-    });
-
-    try {
-      UserCredential userCredential = await _auth.createUserWithEmailAndPassword(
-        email: email,
-        password: password,
-      );
-
-      // Hash the password using SHA256
-      final hashedPassword = sha256.convert(utf8.encode(password)).toString();
-
-      await _firestore.collection('users').doc(userCredential.user?.uid).set({
-        'username': username,
-        'passwordHash': hashedPassword, // Save the hashed password
-        'email': email,
-        'createdAt': FieldValue.serverTimestamp(),
-        'isFaculty': false,
-        'isAdmin': false,
-      });
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Account created successfully!')),
-      );
-
-      Navigator.pushReplacementNamed(context, '/home');
-    } on FirebaseAuthException catch (e) {
-      String errorMessage = 'Signup failed. Please try again.';
-      if (e.code == 'email-already-in-use') {
-        errorMessage = 'This email is already in use.';
-      } else if (e.code == 'weak-password') {
-        errorMessage = 'The password is too weak.';
-      } else if (e.code == 'invalid-email') {
-        errorMessage = 'The email address is not valid.';
-      }
-
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorMessage)));
-    } finally {
-      setState(() {
-        isLoading = false;
-      });
-    }
-  }
-
+  final _usernameCtrl        = TextEditingController();
+  final _emailCtrl           = TextEditingController();
+  final _passwordCtrl        = TextEditingController();
+  final _confirmPasswordCtrl = TextEditingController();
+  final _formKey             = GlobalKey<FormState>();
+  bool _loading              = false;
+  bool _showPassword         = false;
 
   @override
   void dispose() {
-    emailController.dispose();
-    passwordController.dispose();
-    confirmPasswordController.dispose();
-    usernameController.dispose();
+    _usernameCtrl.dispose();
+    _emailCtrl.dispose();
+    _passwordCtrl.dispose();
+    _confirmPasswordCtrl.dispose();
     super.dispose();
   }
+
+  Future<void> _signup() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _loading = true);
+    try {
+      final cred = await FirebaseAuth.instance.createUserWithEmailAndPassword(
+        email:    _emailCtrl.text.trim(),
+        password: _passwordCtrl.text.trim(),
+      );
+      final user = cred.user!;
+
+      // Send verification email BEFORE going anywhere
+      await user.sendEmailVerification();
+
+      // Hash password (never store plaintext)
+      final hash = sha256.convert(utf8.encode(_passwordCtrl.text.trim())).toString();
+
+      await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
+        'username':     _usernameCtrl.text.trim(),
+        'email':        _emailCtrl.text.trim(),
+        'passwordHash': hash,
+        'isAdmin':      false,
+        'isFaculty':    false,
+        'createdAt':    FieldValue.serverTimestamp(),
+      });
+
+      if (!mounted) return;
+      Navigator.pushReplacementNamed(context, '/verify-email');
+    } on FirebaseAuthException catch (e) {
+      _showSnack(_authError(e.code));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  String _authError(String code) {
+    switch (code) {
+      case 'email-already-in-use': return 'This email is already registered.';
+      case 'weak-password':        return 'Password is too weak (min 6 chars).';
+      case 'invalid-email':        return 'Invalid email address.';
+      default:                     return 'Signup failed. Please try again.';
+    }
+  }
+
+  void _showSnack(String msg) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 32.0),
+      backgroundColor: AppColors.bgPrimary,
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(height: 50),
-              const Text(
-                "Create an Account ,",
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 32,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF3B4F47),
-                ),
-              ),
-              const SizedBox(height: 180),
+              const SizedBox(height: 40),
+              const Text('Create Account',
+                  style: TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 26,
+                    fontWeight: FontWeight.w600,
+                  )),
+              const SizedBox(height: 6),
+              const Text('Fill in your details to get started',
+                  style: TextStyle(color: AppColors.textMuted, fontSize: 14)),
+              const SizedBox(height: 32),
               Form(
                 key: _formKey,
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Username field
-                    TextFormField(
-                      controller: usernameController,
-                      decoration: _buildInputDecoration('Enter Your Username', Icons.person),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return 'Please enter a username';
-                        }
+                    _field(
+                      ctrl: _usernameCtrl,
+                      hint: 'Full Name',
+                      icon: Icons.person_outline_rounded,
+                      validator: (v) =>
+                      (v == null || v.trim().isEmpty) ? 'Name is required' : null,
+                    ),
+                    const SizedBox(height: 14),
+                    _field(
+                      ctrl: _emailCtrl,
+                      hint: 'Email Address',
+                      icon: Icons.mail_outline_rounded,
+                      keyboard: TextInputType.emailAddress,
+                      validator: (v) {
+                        if (v == null || v.isEmpty) return 'Email is required';
+                        if (!RegExp(r'^[^@]+@[^@]+\.[^@]+').hasMatch(v))
+                          return 'Invalid email';
                         return null;
                       },
                     ),
-                    const SizedBox(height: 16),
-                    // Email field
-                    TextFormField(
-                      controller: emailController,
-                      keyboardType: TextInputType.emailAddress,
-                      decoration: _buildInputDecoration('Enter Your Email', Icons.mail_outline_rounded),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return 'Please enter your email';
-                        }
+                    const SizedBox(height: 14),
+                    _field(
+                      ctrl: _passwordCtrl,
+                      hint: 'Password',
+                      icon: Icons.lock_outline_rounded,
+                      obscure: !_showPassword,
+                      suffix: _eyeIcon(),
+                      validator: (v) {
+                        if (v == null || v.isEmpty) return 'Password is required';
+                        if (v.length < 6) return 'Minimum 6 characters';
                         return null;
                       },
                     ),
-                    const SizedBox(height: 16),
-                    // Password field
-                    TextFormField(
-                      controller: passwordController,
-                      obscureText: !_isPasswordVisible,
-                      obscuringCharacter: '*',
-                      decoration: _buildPasswordInputDecoration('Enter Your Password'),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return 'Please enter your password';
-                        }
+                    const SizedBox(height: 14),
+                    _field(
+                      ctrl: _confirmPasswordCtrl,
+                      hint: 'Confirm Password',
+                      icon: Icons.lock_outline_rounded,
+                      obscure: !_showPassword,
+                      suffix: _eyeIcon(),
+                      validator: (v) {
+                        if (v == null || v.isEmpty) return 'Please confirm password';
+                        if (v != _passwordCtrl.text) return 'Passwords do not match';
                         return null;
                       },
                     ),
-                    const SizedBox(height: 16),
-                    // Confirm Password field
-                    TextFormField(
-                      controller: confirmPasswordController,
-                      obscureText: !_isPasswordVisible,
-                      obscuringCharacter: '*',
-                      decoration: _buildPasswordInputDecoration('Confirm Your Password'),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return 'Please confirm your password';
-                        }
-                        if (value != passwordController.text.trim()) {
-                          return 'Passwords do not match';
-                        }
-                        return null;
-                      },
-                    ),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton(
-                        onPressed: () {
-                          Navigator.push(context, MaterialPageRoute(builder: (context) => const SplashScreen()),
-                          );
-                        },
-                        child: const Text(
-                          'Go to Splash Screen',
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 50,),
-                    isLoading
+                    const SizedBox(height: 28),
+                    _loading
                         ? const Center(
-                      child: CircularProgressIndicator(color: Color(0xFF3B4F47)),
-                    )
+                        child: CircularProgressIndicator(color: AppColors.primary))
                         : ElevatedButton(
-                      onPressed: () {
-                        if (_formKey.currentState?.validate() ?? false) {
-                          signup();
-                        }
-                      },
-                      style: ElevatedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        backgroundColor: const Color(0xFF3B4F47),
-                      ),
-                      child: const Text(
-                        '   Sign Up   ', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white),
-                      ),
+                      onPressed: _signup,
+                      child: const Text('Create Account'),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 20),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const Text('Already have an account? ', style: TextStyle(fontSize: 15),),
+                        const Text('Already have an account? ',
+                            style: TextStyle(color: AppColors.textMuted, fontSize: 14)),
                         GestureDetector(
-                          onTap: () {
-                            Navigator.push(context, MaterialPageRoute(builder: (context) => const LoginScreen()),
-                            );
-                          },
-                          child: const Text('Login', style: TextStyle(fontSize: 15, color: Color(0xFF3B4F47), fontWeight: FontWeight.bold),
-                          ),
+                          onTap: () => Navigator.pushReplacement(context,
+                              MaterialPageRoute(builder: (_) => const LoginScreen())),
+                          child: const Text('Sign In',
+                              style: TextStyle(
+                                color: AppColors.light,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w500,
+                              )),
                         ),
                       ],
                     ),
+                    const SizedBox(height: 20),
                   ],
                 ),
               ),
@@ -256,34 +185,36 @@ class _SignupScreenState extends State<SignupScreen> {
       ),
     );
   }
-  InputDecoration _buildInputDecoration(String hintText, IconData icon) {
-    return InputDecoration(
-      hintText: hintText,
-      filled: true,
-      fillColor: const Color(0xFF6C9585).withAlpha((0.2 * 255).toInt()),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(15), borderSide: const BorderSide(color: Color(0xFF3B4F47), width: 2,),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(15), borderSide: const BorderSide(color: Color(0xFF426E66), width: 2,),
-      ),
-      prefixIcon: Icon(icon, color: const Color(0xFF6C9585)),
-    );
-  }
 
-  InputDecoration _buildPasswordInputDecoration(String hintText) {
-    return _buildInputDecoration(hintText, Icons.lock_outline_rounded).copyWith(
-      suffixIcon: IconButton(
-        icon: Icon(
-          _isPasswordVisible ? Icons.visibility : Icons.visibility_off,
-          color: Colors.redAccent,
-        ),
-        onPressed: () {
-          setState(() {
-            _isPasswordVisible = !_isPasswordVisible;
-          });
-        },
+  Widget _eyeIcon() => IconButton(
+    icon: Icon(
+      _showPassword ? Icons.visibility_off : Icons.visibility,
+      color: AppColors.textMuted,
+      size: 20,
+    ),
+    onPressed: () => setState(() => _showPassword = !_showPassword),
+  );
+
+  Widget _field({
+    required TextEditingController ctrl,
+    required String hint,
+    required IconData icon,
+    bool obscure = false,
+    Widget? suffix,
+    TextInputType? keyboard,
+    String? Function(String?)? validator,
+  }) {
+    return TextFormField(
+      controller: ctrl,
+      obscureText: obscure,
+      keyboardType: keyboard,
+      style: const TextStyle(color: AppColors.textPrimary, fontSize: 15),
+      decoration: InputDecoration(
+        hintText: hint,
+        prefixIcon: Icon(icon, color: AppColors.light, size: 20),
+        suffixIcon: suffix,
       ),
+      validator: validator,
     );
   }
 }

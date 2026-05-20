@@ -1,81 +1,82 @@
-import 'package:erp/screens/drawer/academic_document.dart';
-import 'package:erp/screens/drawer/mentor_card.dart';
-//import 'package:flutter/foundation.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
-import 'package:erp/auth/signup.dart';
-import 'package:erp/screens/home.dart';
-import 'package:erp/screens/drawer/profile.dart';
-import 'package:erp/ui/splash.dart';
-import 'package:erp/auth/login.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'firebase_options.dart';
+import 'core/app_theme.dart';
+import 'providers/user_provider.dart';
+import 'ui/splash.dart';
+import 'auth/login.dart';
+import 'auth/signup.dart';
+import 'auth/verify_email.dart';
+import 'screens/home.dart';
+import 'screens/drawer/attendance.dart';
+import 'screens/drawer/marks.dart';
+import 'screens/drawer/profile.dart';
+import 'screens/drawer/mentor_card.dart';
+import 'screens/drawer/notification.dart';
+import 'screens/drawer/time_table.dart';
 import 'screens/drawer/datesheet.dart';
 import 'screens/drawer/feedback.dart';
-import 'package:firebase_core/firebase_core.dart';
-import 'firebase_options.dart';
-import 'screens/drawer/marks.dart';
-import 'screens/drawer/time_table.dart';
+import 'screens/drawer/academic_document.dart';
+import 'screens/faculty/faculty_home.dart';
+import 'screens/admin/admin_screen.dart';
 
-
-
-void main() async {
-
-  WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
-  runApp(const MyApp());
+@pragma('vm:entry-point')
+Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 }
 
-class MyApp extends StatefulWidget {
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+
+  // Enable offline persistence
+  FirebaseFirestore.instance.settings = const Settings(
+    persistenceEnabled: true,
+    cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
+  );
+
+  // FCM background handler
+  FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
+
+  runApp(const ProviderScope(child: MyApp()));
+}
+
+class MyApp extends ConsumerWidget {
   const MyApp({super.key});
 
   @override
-  State<MyApp> createState() => _MyAppState();
-}
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isDark = ref.watch(isDarkModeProvider);
 
-class _MyAppState extends State<MyApp> {
-  bool _isDarkMode = true;
-
-  void _toggleThemeMode() {
-    setState(() {
-      _isDarkMode = !_isDarkMode;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Flutter Demo',
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF3B4F47),
-          brightness: Brightness.light,
-        ),
-        useMaterial3: true,
-      ),
-      darkTheme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF6C9585),
-          brightness: Brightness.dark,
-        ),
-        useMaterial3: true,
-      ),
-      themeMode: _isDarkMode ? ThemeMode.dark : ThemeMode.light,
+      title: 'UniERP',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
+      themeMode: isDark ? ThemeMode.dark : ThemeMode.light,
       initialRoute: '/',
       routes: {
-        '/': (context) => const SplashScreen(),
-        '/login': (context) => const LoginScreen(),
-        '/signup': (context) => const SignupScreen(),
-        '/home': (context) => HomeScreen(isDarkMode: _isDarkMode, onThemeToggle: _toggleThemeMode,),
-        '/profile': (context) => const ProfileScreen(),
-        '/timetable': (context) => const TimeTableScreen(),
-        '/marks': (context) => const MarksScreen(),
-        '/datesheet': (context) => const DatesheetScreen(),
-        '/mentor': (context) => const MentorCardScreen(),
-        '/feedback': (context) => const FeedbackScreen(),
-        '/docs': (context) => const AcademicDocumentsScreen(),
-
+        '/':              (_) => const SplashScreen(),
+        '/login':         (_) => const LoginScreen(),
+        '/signup':        (_) => const SignupScreen(),
+        '/verify-email':  (_) => const VerifyEmailScreen(),
+        '/home':          (_) => const HomeScreen(),
+        //'/faculty-home':  (_) => const FacultyHomeScreen(),
+        //'/admin':         (_) => const AdminScreen(),
+        '/attendance':    (_) => const AttendanceScreen(course: '', section: '', branch: '', semester: '', studentId: '',),
+        '/marks':         (_) => const MarksScreen(),
+        '/timetable':     (_) => const TimeTableScreen(),
+        '/datesheet':     (_) => const DatesheetScreen(),
+        '/profile':       (_) => const ProfileScreen(),
+        '/mentor':        (_) => const MentorCardScreen(),
+        '/notifications': (_) => const NotificationScreen(),
+        '/feedback':      (_) => const FeedbackScreen(),
+        '/docs':          (_) => const AcademicDocumentsScreen(),
       },
     );
   }
 }
-
